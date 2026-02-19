@@ -1,0 +1,92 @@
+---
+description: Data retrieval via server components, mutations via server actions, Zod validation for all server action inputs
+alwaysApply: true
+---
+
+# Data Layer: Server Components, Server Actions & Zod
+
+## Data retrieval
+
+- **Always** use **server components** for reading data (database, APIs).
+- Do not fetch data in client components for initial load or for data that belongs to the server; use server components and pass data as props or use server components that fetch and render.
+
+## Mutations (create / update / delete)
+
+- **Always** perform database **inserts**, **updates**, and **deletes** via **server actions**.
+- Do not mutate data from API routes when the primary use case is form/UI-driven; use server actions and call them from client components or forms.
+
+## Validation and types for server actions
+
+- **Always** validate input with **Zod** in server actions.
+- Every argument passed into a server action must have a **TypeScript type** and be validated with a Zod schema inside the action.
+- **Do not** use `FormData` as the type for server action parameters. Use a typed object (e.g. `z.infer<typeof schema>`). If the client sends `FormData`, parse it inside the action (e.g. `Object.fromEntries(formData.entries())`) and validate that with Zod to obtain the typed object.
+
+### Examples
+
+```typescript
+// ✅ GOOD: Typed input, validated with Zod
+"use server";
+
+import { z } from "zod";
+
+const createDeckSchema = z.object({
+  name: z.string().min(1).max(100),
+  description: z.string().optional(),
+});
+
+type CreateDeckInput = z.infer<typeof createDeckSchema>;
+
+export async function createDeck(input: CreateDeckInput) {
+  const parsed = createDeckSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.flatten() };
+  }
+  // ... insert using parsed.data
+}
+```
+
+```typescript
+// ✅ GOOD: Action accepts typed object; client can build it from FormData and pass it
+"use server";
+
+const createCardSchema = z.object({
+  deckId: z.string().uuid(),
+  front: z.string().min(1),
+  back: z.string().min(1),
+});
+
+type CreateCardInput = z.infer<typeof createCardSchema>;
+
+export async function createCard(input: CreateCardInput) {
+  const parsed = createCardSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.flatten() };
+  }
+  // ... insert using parsed.data
+}
+// From a form: build the object in the client and pass it, e.g. createCard({ deckId, front, back })
+```
+
+```typescript
+// ❌ BAD: No type, no Zod validation
+export async function updateDeck(formData: FormData) {
+  const name = formData.get("name"); // unvalidated, no type
+  await db.update(decksTable).set({ name }).where(...);
+}
+```
+
+```typescript
+// ❌ BAD: FormData as the declared type for the contract (use a typed object or parse inside and use z.infer)
+export async function createDeck(input: FormData) {
+  // ...
+}
+```
+
+## Summary
+
+| Concern            | Rule                                                |
+|--------------------|-----------------------------------------------------|
+| Read data          | Server components only                             |
+| Insert/update/delete | Server actions only                             |
+| Validation         | Zod for all server action inputs                   |
+| Server action args | TypeScript type + Zod schema; do not use `FormData` as the parameter type—use a typed object; if the client sends FormData, parse inside the action and validate with Zod. |

@@ -1,0 +1,53 @@
+---
+alwaysApply: true
+---
+# Clerk Auth & Data Access
+
+All authentication is handled by **Clerk**. Users must only access data that belongs to them. Never allow access to another user’s data.
+
+## Source of truth for the current user
+
+- **Server-side** (API routes, Server Actions, server components): Get the current user ID from Clerk only, e.g. `auth()` from `@clerk/nextjs/server`. Do not trust `userId` (or any user identifier) from request body, query params, or headers for authorization.
+- Use the returned `userId` to scope all reads and writes for user-owned resources.
+
+## Data ownership (schema)
+
+- **Decks**: Owned by a user via [src/db/schema.ts](mdc:src/db/schema.ts) `decksTable.userId`. Every deck query (select, update, delete) must be scoped by the authenticated user’s `userId`.
+- **Cards**: Owned indirectly via a deck (`cardsTable.deckId` → `decksTable`). Before any card read/update/delete, ensure the deck belongs to the current user (e.g. fetch deck by id and verify `deck.userId === authUserId`, or join through decks and filter by `decksTable.userId`).
+
+## Requirements
+
+1. **Resolve user server-side**: Call `auth()` (or equivalent Clerk server API) in server code to get `userId`. If the user is not signed in, return 401 or redirect as appropriate; do not proceed with DB access.
+2. **Scope by `userId`**: For decks, always include `eq(decksTable.userId, authUserId)` (or equivalent) in `where` clauses for select/update/delete.
+3. **Never trust client for ownership**: Do not use a client-provided `userId` to decide what data to return or modify. Use only the `userId` from Clerk’s server-side auth.
+4. **Cards via owned decks**: For card operations, either (a) load the deck first and check `deck.userId === authUserId`, or (b) query cards through a join with decks and filter by `decksTable.userId`.
+
+## Examples
+
+```typescript
+// ✅ GOOD: userId from Clerk, scope deck query
+import { auth } from "@clerk/nextjs/server";
+import { db } from "@/db";
+import { decksTable } from "@/db/schema";
+import { eq } from "drizzle-orm";
+
+const { userId } = await auth();
+if (!userId) return null; // or throw / redirect
+const decks = await db.select().from(decksTable).where(eq(decksTable.userId, userId));
+```
+
+```typescript
+// ❌ BAD: Using client-supplied userId for authorization
+const userId = searchParams.get("userId"); // Never use for DB scope
+const decks = await db.select().from(decksTable).where(eq(decksTable.userId, userId));
+```
+
+```typescript
+// ✅ GOOD: Card access only after verifying deck ownership
+import { and } from "drizzle-orm";
+const [deck] = await db.select().from(decksTable).where(
+  and(eq(decksTable.id, deckId), eq(decksTable.userId, authUserId))
+);
+if (!deck) return null; // or 404
+// Now safe to read/update/delete cards in this deck
+```

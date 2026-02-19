@@ -14,11 +14,30 @@ pnpm dev
 bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000) (or the port shown) with your browser to see the result.
+
+### Troubleshooting
+
+**"Unable to acquire lock" or "port 3000 in use"**  
+Run `npm run dev:kill` then `npm run dev`, or use `npm run dev:restart` to clear the lock and restart the dev server.
+
+**"EMFILE: too many open files" warnings (macOS)**  
+These are non-fatal warnings from the file watcher. The dev server includes an automatic fix via `scripts/dev.sh` that attempts to raise the file descriptor limit. If warnings persist, you can manually increase the limit by running:
+
+```bash
+ulimit -n 10240
+npm run dev:internal
+```
+
+Or add to your shell profile (`~/.zshrc` or `~/.bash_profile`):
+
+```bash
+ulimit -n 10240
+```
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Poppins](https://fonts.google.com/specimen/Poppins) from Google Fonts.
 
 ## Learn More
 

@@ -1,0 +1,38 @@
+---
+description: Database interactions must use Drizzle schema and queries
+globs: src/db/**/*.ts,src/app/**/*.ts,src/lib/**/*.ts
+alwaysApply: false
+---
+
+# Drizzle-Only Database Rule
+
+All database interactions in this project **must** use the Drizzle ORM schema and query API. Do not introduce raw SQL, other ORMs, or direct client calls that bypass Drizzle. For user-scoped data (decks, cards), always scope by the authenticated user — see the Clerk auth rule.
+
+## Schema and Tables
+
+- **Schema**: [src/db/schema.ts](mdc:src/db/schema.ts) defines the single source of truth for tables and relations.
+- **Tables**: `decksTable` (decks), `cardsTable` (cards). Use these exported tables and their relations for all queries.
+
+## Requirements
+
+1. **Imports**: Import table and relation definitions from `src/db/schema.ts` (e.g. `decksTable`, `cardsTable`, `decksRelations`, `cardsRelations`).
+2. **Queries**: Use Drizzle query builders and methods (e.g. `db.select()`, `db.insert()`, `db.update()`, `db.delete()`, `eq()`, `and()`) from `drizzle-orm` — not raw SQL strings or another ORM.
+3. **Types**: Rely on Drizzle-inferred types (e.g. from `typeof decksTable.$inferSelect`) for type safety.
+4. **Migrations**: Schema changes go through the Drizzle schema in [src/db/schema.ts](mdc:src/db/schema.ts) and the project’s Drizzle migration workflow.
+
+## Example
+
+```typescript
+// ✅ GOOD: Drizzle schema + query API
+import { db } from "@/db";
+import { decksTable, cardsTable } from "@/db/schema";
+import { eq, and } from "drizzle-orm";
+
+const decks = await db.select().from(decksTable).where(eq(decksTable.userId, userId));
+```
+
+```typescript
+// ❌ BAD: Raw SQL or other ORMs
+await db.execute(sql`SELECT * FROM decks WHERE user_id = ${userId}`);
+// or using Prisma, TypeORM, etc.
+```
